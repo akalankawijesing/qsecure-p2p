@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>P2P File Transfer</title>
+</head>
+<body>
+<h2>P2P File Transfer</h2>
+<input type="file" id="fileInput">
+<button onclick="sendFile()">Send File</button>
+
+<ul id="log"></ul>
+
+<script>
+const logEl = document.getElementById('log');
+function log(msg){ const li=document.createElement('li'); li.textContent=msg; logEl.appendChild(li); }
+
+const ws = new WebSocket('ws://localhost:3008');
+let pc = new RTCPeerConnection();
+let dataChannel;
+
+// For receiving remote DataChannel
+pc.ondatachannel = (event) => {
+  dataChannel = event.channel;
+  setupDataChannel();
+};
+
+// ICE candidate handling
+pc.onicecandidate = (event) => {
+  if (event.candidate) ws.send(JSON.stringify({ candidate: event.candidate }));
+};
+
+ws.onopen = () => log('Connected to signaling server');
+
+ws.onmessage = async (event) => {
+  let message;
+  try { message = JSON.parse(event.data); }
+  catch(e){ return log('Signaling error: ' + e); }
+
+  if (message.sdp) {
+    await pc.setRemoteDescription(message.sdp);
+    if (message.sdp.type === 'offer') {
+      dataChannel = pc.createDataChannel('fileChannel');
+      setupDataChannel();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ sdp: pc.localDescription }));
+    }
+  } else if (message.candidate) {
+    try { await pc.addIceCandidate(message.candidate); } 
+    catch(e){ log('ICE Error: ' + e); }
+  }
+};
+
+// Setup local DataChannel events
+function setupDataChannel() {
+  dataChannel.onopen = () => log('DataChannel open');
+  dataChannel.onmessage = (e) => log('Received file data chunk of length: ' + e.data.byteLength || e.data.length);
+}
+
+// Create offer (for first peer)
+async function createOffer() {
+  dataChannel = pc.createDataChannel('fileChannel');
+  setupDataChannel();
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  ws.send(JSON.stringify({ sdp: pc.localDescription }));
+}
+
+// Send file over DataChannel
+function sendFile() {
+  const file = document.getElementById('fileInput').files[0];
+  if (!file) return log('Select a file first');
+  if (!dataChannel || dataChannel.readyState !== 'open') return log('DataChannel is not open');
+
+  const chunkSize = 16*1024; // 16KB chunks
+  const reader = new FileReader();
+  let offset = 0;
+
+  reader.onload = e => {
+    dataChannel.send(e.target.result);
+    offset += e.target.result.byteLength;
+    if (offset < file.size) readSlice(offset);
+    else log('File sent: ' + file.name);
+  };
+
+  function readSlice(o){
+    const slice = file.slice(o, o + chunkSize);
+    reader.readAsArrayBuffer(slice);
+  }
+  readSlice(0);
+}
+
+// Uncomment for first peer
+//createOffer();
+</script>
+</body>
+</html>

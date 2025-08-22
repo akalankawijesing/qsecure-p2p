@@ -1,97 +1,257 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>P2P File Transfer</title>
+<meta charset="utf-8" />
+<title>P2P File Transfer (One Page)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 24px auto; }
+  fieldset { margin-bottom: 16px; }
+  button { margin-right: 8px; }
+  #log { margin-top: 12px; padding-left: 18px; }
+</style>
 </head>
 <body>
 <h2>P2P File Transfer</h2>
-<input type="file" id="fileInput">
-<button onclick="sendFile()">Send File</button>
+
+<fieldset>
+  <legend>Room</legend>
+  <input id="room" placeholder="room-id" value="test-room">
+  <button id="joinBtn">Join room</button>
+  <span id="roomStatus"></span>
+</fieldset>
+
+<fieldset>
+  <legend>Role</legend>
+  <button id="startOfferBtn" disabled>Start as Offerer</button>
+  <button id="waitAnswerBtn" disabled>Wait as Answerer</button>
+</fieldset>
+
+<fieldset>
+  <legend>Send</legend>
+  <input type="file" id="fileInput">
+  <button id="sendBtn" disabled>Send File</button>
+</fieldset>
+
+<fieldset>
+  <legend>Receive</legend>
+  <button id="saveBtn" disabled>Save received file</button>
+</fieldset>
 
 <ul id="log"></ul>
 
 <script>
+// ---------- UI helpers ----------
 const logEl = document.getElementById('log');
 function log(msg){ const li=document.createElement('li'); li.textContent=msg; logEl.appendChild(li); }
 
-const ws = new WebSocket('ws://localhost:3008');
-let pc = new RTCPeerConnection();
-let dataChannel;
-
-// For receiving remote DataChannel
-pc.ondatachannel = (event) => {
-  dataChannel = event.channel;
-  setupDataChannel();
-};
-
-// ICE candidate handling
-pc.onicecandidate = (event) => {
-  if (event.candidate) ws.send(JSON.stringify({ candidate: event.candidate }));
-};
-
-ws.onopen = () => log('Connected to signaling server');
-
-ws.onmessage = async (event) => {
-  let message;
-  try { message = JSON.parse(event.data); }
-  catch(e){ return log('Signaling error: ' + e); }
-
-  if (message.sdp) {
-    await pc.setRemoteDescription(message.sdp);
-    if (message.sdp.type === 'offer') {
-      dataChannel = pc.createDataChannel('fileChannel');
-      setupDataChannel();
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      ws.send(JSON.stringify({ sdp: pc.localDescription }));
-    }
-  } else if (message.candidate) {
-    try { await pc.addIceCandidate(message.candidate); } 
-    catch(e){ log('ICE Error: ' + e); }
-  }
-};
-
-// Setup local DataChannel events
-function setupDataChannel() {
-  dataChannel.onopen = () => log('DataChannel open');
-  dataChannel.onmessage = (e) => log('Received file data chunk of length: ' + e.data.byteLength || e.data.length);
+// ---------- Signaling ----------
+let ws;
+let roomId = '';
+function sendSignal(payload){
+  ws.send(JSON.stringify({ type:'signal', room: roomId, payload }));
 }
 
-// Create offer (for first peer)
-async function createOffer() {
-  dataChannel = pc.createDataChannel('fileChannel');
-  setupDataChannel();
+// ---------- WebRTC ----------
+const pc = new RTCPeerConnection({
+  iceServers: [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }
+  ]
+});
+let dc; // data channel (created by offerer only)
+let isOfferer = false;
+
+// Receive ICE from browser -> send via WS
+pc.onicecandidate = (e) => {
+  if (e.candidate) sendSignal({ kind:'ice', candidate: e.candidate });
+};
+
+pc.oniceconnectionstatechange = () => log('ICE: ' + pc.iceConnectionState);
+pc.onconnectionstatechange = () => log('PC: ' + pc.connectionState);
+pc.onsignalingstatechange = () => log('Signaling: ' + pc.signalingState);
+
+// Answerer receives DataChannel from offerer
+pc.ondatachannel = (evt) => {
+  if (isOfferer) return; // offerer created its own channel already
+  dc = evt.channel;
+  wireDataChannel();
+};
+
+// ---------- DataChannel wiring ----------
+function wireDataChannel(){
+  dc.binaryType = 'arraybuffer';
+  dc.onopen = () => {
+    log('DataChannel OPEN');
+    document.getElementById('sendBtn').disabled = (dc.readyState !== 'open');
+  };
+  dc.onclose = () => {
+    log('DataChannel CLOSED');
+    document.getElementById('sendBtn').disabled = true;
+  };
+  dc.onerror = (e) => log('DC error: ' + e.message);
+  dc.onmessage = onDataMessage;
+}
+
+// ---------- File RX buffers ----------
+let incomingMeta = null;
+let incomingChunks = [];
+
+function onDataMessage(e){
+  if (typeof e.data === 'string') {
+    try {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'header') {
+        incomingMeta = { name: msg.name, size: msg.size, received: 0 };
+        incomingChunks = [];
+        log(`Header received: ${msg.name} (${msg.size} bytes)`);
+        return;
+      }
+      if (msg.type === 'eof') {
+        log('EOF received. Assembling…');
+        assembleAndSave();
+        return;
+      }
+    } catch { /* non-JSON strings */ }
+  }
+  // binary chunk
+  if (e.data instanceof ArrayBuffer) {
+    incomingChunks.push(e.data);
+    if (incomingMeta) {
+      incomingMeta.received += e.data.byteLength;
+      log(`Received ${incomingMeta.received}/${incomingMeta.size}`);
+    }
+  }
+}
+
+function assembleAndSave(){
+  if (!incomingChunks.length) { log('No data to save'); return; }
+  const blob = new Blob(incomingChunks, { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = incomingMeta?.name || 'file.bin';
+  a.click();
+  URL.revokeObjectURL(url);
+  document.getElementById('saveBtn').disabled = false;
+  log('Saved file');
+}
+
+// ---------- Offerer flow ----------
+async function startAsOfferer(){
+  isOfferer = true;
+  // Create DC only on offerer
+  dc = pc.createDataChannel('fileChannel');
+  wireDataChannel();
+
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  ws.send(JSON.stringify({ sdp: pc.localDescription }));
+  sendSignal({ kind:'sdp', sdp: pc.localDescription });
+  log('Offer sent');
 }
 
-// Send file over DataChannel
-function sendFile() {
-  const file = document.getElementById('fileInput').files[0];
-  if (!file) return log('Select a file first');
-  if (!dataChannel || dataChannel.readyState !== 'open') return log('DataChannel is not open');
+// ---------- Answerer flow ----------
+async function handleRemoteOffer(offer){
+  await pc.setRemoteDescription(offer);
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  sendSignal({ kind:'sdp', sdp: pc.localDescription });
+  log('Answer sent');
+}
 
-  const chunkSize = 16*1024; // 16KB chunks
-  const reader = new FileReader();
-  let offset = 0;
+// ---------- Common signaling handler ----------
+function handleSignalMessage(msg){
+  const { payload } = msg;
+  if (!payload) return;
 
-  reader.onload = e => {
-    dataChannel.send(e.target.result);
-    offset += e.target.result.byteLength;
-    if (offset < file.size) readSlice(offset);
-    else log('File sent: ' + file.name);
+  if (payload.kind === 'sdp') {
+    const sdp = payload.sdp;
+    if (sdp.type === 'offer' && !isOfferer) {
+      // We’re answerer if we receive an offer and haven’t started as offerer
+      handleRemoteOffer(sdp);
+    } else if (sdp.type === 'answer' && isOfferer) {
+      pc.setRemoteDescription(sdp);
+      log('Answer set');
+    }
+  } else if (payload.kind === 'ice') {
+    pc.addIceCandidate(payload.candidate).catch(err => log('ICE add error: ' + err));
+  }
+}
+
+// ---------- UI bindings ----------
+document.getElementById('joinBtn').onclick = () => {
+  roomId = (document.getElementById('room').value || '').trim();
+  if (!roomId) { log('Enter a room id'); return; }
+
+  ws = new WebSocket('ws://localhost:3008');
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type:'join', room: roomId }));
+    document.getElementById('roomStatus').textContent = 'Joined';
+    document.getElementById('startOfferBtn').disabled = false;
+    document.getElementById('waitAnswerBtn').disabled = false;
+    log('Joined room: ' + roomId);
   };
 
-  function readSlice(o){
-    const slice = file.slice(o, o + chunkSize);
-    reader.readAsArrayBuffer(slice);
-  }
-  readSlice(0);
-}
+  ws.onmessage = (evt) => {
+    if (typeof evt.data !== 'string') return; // JSON only
+    let msg; try { msg = JSON.parse(evt.data); } catch { return; }
+    if (msg.type === 'signal') handleSignalMessage(msg);
+    if (msg.type === 'peer-joined') log('Peer joined room');
+  };
 
-// Uncomment for first peer
-//createOffer();
+  ws.onclose = () => log('Signaling closed');
+};
+
+document.getElementById('startOfferBtn').onclick = () => startAsOfferer();
+document.getElementById('waitAnswerBtn').onclick = () => {
+  isOfferer = false; // just explicit; we’ll wait for an offer
+  log('Waiting as Answerer (no DataChannel created here)');
+};
+
+document.getElementById('sendBtn').onclick = () => {
+  if (!dc || dc.readyState !== 'open') return log('DataChannel not open');
+  const file = document.getElementById('fileInput').files[0];
+  if (!file) return log('Pick a file first');
+
+  const CHUNK = 64 * 1024; // 64KB
+  let offset = 0;
+
+  log(`Sending "${file.name}" (${file.size} bytes)`);
+  dc.send(JSON.stringify({ type:'header', name:file.name, size:file.size }));
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    // Backpressure control
+    const sendChunk = () => {
+      if (dc.bufferedAmount > 4 * 1024 * 1024) { // 4MB high-water mark
+        dc.onbufferedamountlow = () => {
+          dc.onbufferedamountlow = null;
+          dc.send(e.target.result);
+          offset += e.target.result.byteLength;
+          pump();
+        };
+        return;
+      }
+      dc.send(e.target.result);
+      offset += e.target.result.byteLength;
+      pump();
+    };
+    sendChunk();
+  };
+
+  function pump(){
+    log(`Sent ${offset}/${file.size}`);
+    if (offset < file.size) {
+      reader.readAsArrayBuffer(file.slice(offset, offset + CHUNK));
+    } else {
+      dc.send(JSON.stringify({ type:'eof' }));
+      log('Send complete');
+    }
+  }
+
+  reader.readAsArrayBuffer(file.slice(0, CHUNK));
+};
+
+document.getElementById('saveBtn').onclick = () => assembleAndSave();
 </script>
 </body>
 </html>

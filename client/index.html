@@ -2,99 +2,473 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>P2P File Transfer - Fixed Implementation</title>
+<title>Enhanced P2P File Transfer</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 24px auto; }
-  fieldset { margin-bottom: 16px; }
-  button { margin-right: 8px; }
-  #log { margin-top: 12px; padding-left: 18px; max-height: 300px; overflow-y: auto; }
-  .status { padding: 8px; margin: 8px 0; border-radius: 4px; }
-  .status.success { background-color: #d4edda; color: #155724; }
-  .status.error { background-color: #f8d7da; color: #721c24; }
-  .status.warning { background-color: #fff3cd; color: #856404; }
-  .instructions { background-color: #e7f3ff; padding: 12px; border-radius: 6px; margin-bottom: 16px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { 
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    padding: 20px;
+  }
+  
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+    overflow: hidden;
+  }
+  
+  .header {
+    background: linear-gradient(135deg, #4f46e5, #06b6d4);
+    color: white;
+    padding: 30px;
+    text-align: center;
+  }
+  
+  .header h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  
+  .header p {
+    opacity: 0.9;
+    font-size: 1.1rem;
+  }
+  
+  .content {
+    padding: 30px;
+  }
+  
+  .instructions {
+    background: linear-gradient(135deg, #e0f2fe, #f3e5f5);
+    border: none;
+    border-radius: 15px;
+    padding: 25px;
+    margin-bottom: 30px;
+    border-left: 5px solid #4f46e5;
+  }
+  
+  .instructions h3 {
+    color: #4f46e5;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  
+  .instructions ol {
+    padding-left: 20px;
+    line-height: 1.8;
+  }
+  
+  .card {
+    background: white;
+    border-radius: 15px;
+    padding: 25px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+    border: 1px solid rgba(0,0,0,0.05);
+  }
+  
+  .card h3 {
+    color: #374151;
+    margin-bottom: 15px;
+    font-size: 1.3rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  
+  .form-group {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+  }
+  
+  input[type="text"], input[type="file"] {
+    flex: 1;
+    padding: 12px 15px;
+    border: 2px solid #e5e7eb;
+    border-radius: 10px;
+    font-size: 1rem;
+    transition: all 0.3s ease;
+    min-width: 200px;
+  }
+  
+  input[type="text"]:focus {
+    outline: none;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+  }
+  
+  .btn {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+  }
+  
+  .btn-primary {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    color: white;
+  }
+  
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(79, 70, 229, 0.3);
+  }
+  
+  .btn-success {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: white;
+  }
+  
+  .btn-success:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(16, 185, 129, 0.3);
+  }
+  
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+  
+  .status {
+    padding: 15px 20px;
+    margin: 15px 0;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 500;
+  }
+  
+  .status.success { 
+    background: linear-gradient(135deg, #d1fae5, #a7f3d0);
+    color: #065f46; 
+    border-left: 4px solid #10b981;
+  }
+  
+  .status.error { 
+    background: linear-gradient(135deg, #fee2e2, #fecaca);
+    color: #991b1b; 
+    border-left: 4px solid #ef4444;
+  }
+  
+  .status.warning { 
+    background: linear-gradient(135deg, #fef3c7, #fed7aa);
+    color: #92400e; 
+    border-left: 4px solid #f59e0b;
+  }
+  
+  .status.info {
+    background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+    color: #1e40af;
+    border-left: 4px solid #3b82f6;
+  }
+  
+  .progress-bar {
+    width: 100%;
+    height: 8px;
+    background: #e5e7eb;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 10px 0;
+  }
+  
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(135deg, #4f46e5, #06b6d4);
+    transition: width 0.3s ease;
+    border-radius: 10px;
+  }
+  
+  .file-info {
+    background: #f8fafc;
+    padding: 15px;
+    border-radius: 10px;
+    margin: 10px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  
+  .connection-indicator {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    margin-right: 8px;
+    animation: pulse 2s infinite;
+  }
+  
+  .connection-indicator.connected {
+    background: #10b981;
+  }
+  
+  .connection-indicator.connecting {
+    background: #f59e0b;
+  }
+  
+  .connection-indicator.disconnected {
+    background: #ef4444;
+  }
+  
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+  
+  .log-container {
+    background: #1f2937;
+    border-radius: 15px;
+    padding: 20px;
+    margin-top: 30px;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  
+  .log-container h3 {
+    color: #f9fafb;
+    margin-bottom: 15px;
+  }
+  
+  .log-entry {
+    color: #d1d5db;
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 0.9rem;
+    padding: 5px 0;
+    border-bottom: 1px solid #374151;
+  }
+  
+  .log-entry:last-child {
+    border-bottom: none;
+  }
+  
+  .drag-zone {
+    border: 2px dashed #d1d5db;
+    border-radius: 15px;
+    padding: 40px;
+    text-align: center;
+    transition: all 0.3s ease;
+    margin: 15px 0;
+    background: #f9fafb;
+  }
+  
+  .drag-zone.dragover {
+    border-color: #4f46e5;
+    background: #eef2ff;
+    transform: scale(1.02);
+  }
+  
+  .drag-zone p {
+    color: #6b7280;
+    margin-bottom: 10px;
+  }
+  
+  @media (max-width: 768px) {
+    .header h1 { font-size: 2rem; }
+    .content { padding: 20px; }
+    .form-group { flex-direction: column; align-items: stretch; }
+    input[type="text"] { min-width: auto; }
+  }
 </style>
 </head>
 <body>
-<h2>P2P File Transfer - Fixed Implementation</h2>
 
-<div class="instructions">
-  <strong>📋 Instructions:</strong>
-  <ol>
-    <li>Open this page in TWO browser tabs/windows</li>
-    <li>Both tabs: Enter same room ID and click "Join room"</li>
-    <li>Tab 1: Click "Start as Offerer"</li>
-    <li>Tab 2: Click "Wait as Answerer"</li>
-    <li>Wait for "DataChannel OPEN" message</li>
-    <li>Now you can send files between tabs!</li>
-  </ol>
+<div class="container">
+  <div class="header">
+    <h1>🚀 P2P File Transfer</h1>
+    <p>Secure, fast, and private file sharing between devices</p>
+  </div>
+  
+  <div class="content">
+    <div class="instructions">
+      <h3>📋 How to Use</h3>
+      <ol>
+        <li>Open this page in <strong>TWO browser tabs/windows</strong></li>
+        <li>Both tabs: Enter the same room ID and click "Join Room"</li>
+        <li>Tab 1: Click "Start as Sender" • Tab 2: Click "Wait as Receiver"</li>
+        <li>Wait for connection to establish (green indicator)</li>
+        <li>Drop files or click to select and send!</li>
+      </ol>
+    </div>
+
+    <div id="cryptoStatus" class="status"></div>
+
+    <div class="card">
+      <h3>🏠 Room Connection</h3>
+      <div class="form-group">
+        <input type="text" id="room" placeholder="Enter room ID (e.g., my-home-network)" value="home-transfer">
+        <button class="btn btn-primary" id="joinBtn">
+          <span>🔗</span> Join Room
+        </button>
+      </div>
+      <div id="roomStatus"></div>
+    </div>
+
+    <div class="card">
+      <h3>👥 Connection Role</h3>
+      <div class="form-group">
+        <button class="btn btn-primary" id="startOfferBtn" disabled>
+          <span>📤</span> Start as Sender
+        </button>
+        <button class="btn btn-success" id="waitAnswerBtn" disabled>
+          <span>📥</span> Wait as Receiver
+        </button>
+      </div>
+      <div id="roleStatus"></div>
+      <div id="connectionStatus" class="status info" style="display:none;">
+        <div class="connection-indicator connecting"></div>
+        Need 2 peers to establish connection. Open another tab!
+      </div>
+    </div>
+
+    <div class="card" id="sendCard" style="display:none;">
+      <h3>📁 Send Files</h3>
+      <div class="drag-zone" id="dragZone">
+        <p>🎯 Drag and drop files here</p>
+        <p>or</p>
+        <input type="file" id="fileInput" multiple style="display:none;">
+        <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+          <span>📂</span> Choose Files
+        </button>
+      </div>
+      <div id="sendProgress"></div>
+      <button class="btn btn-success" id="sendBtn" disabled style="display:none;">
+        <span>🚀</span> Send Selected Files
+      </button>
+    </div>
+
+    <div class="card" id="receiveCard" style="display:none;">
+      <h3>📨 Received Files</h3>
+      <div id="receiveProgress"></div>
+      <div id="receivedFiles"></div>
+    </div>
+
+    <div class="log-container">
+      <h3>📋 Activity Log</h3>
+      <div id="log"></div>
+    </div>
+  </div>
 </div>
-
-<div id="cryptoStatus" class="status"></div>
-<div id="connectionStatus" class="status warning" style="display:none;">
-  ⏳ Need 2 peers to establish connection. Open another tab with the same room!
-</div>
-
-<fieldset>
-  <legend>Room</legend>
-  <input id="room" placeholder="room-id" value="test-room">
-  <button id="joinBtn">Join room</button>
-  <span id="roomStatus"></span>
-</fieldset>
-
-<fieldset>
-  <legend>Role</legend>
-  <button id="startOfferBtn" disabled>Start as Offerer</button>
-  <button id="waitAnswerBtn" disabled>Wait as Answerer</button>
-  <div id="roleStatus"></div>
-</fieldset>
-
-<fieldset>
-  <legend>Send</legend>
-  <input type="file" id="fileInput">
-  <button id="sendBtn" disabled>Send File</button>
-</fieldset>
-
-<fieldset>
-  <legend>Receive</legend>
-  <button id="saveBtn" disabled>Save received file</button>
-</fieldset>
-
-<ul id="log"></ul>
 
 <script>
-// ---------- UI helpers ----------
-const logEl = document.getElementById('log');
-function log(msg) { 
-  const li = document.createElement('li'); 
-  li.textContent = `${new Date().toLocaleTimeString()}: ${msg}`; 
-  logEl.appendChild(li); 
-  logEl.scrollTop = logEl.scrollHeight;
+// ---------- Enhanced UI helpers ----------
+const logContainer = document.getElementById('log');
+function log(msg, type = 'info') {
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.textContent = `${new Date().toLocaleTimeString()}: ${msg}`;
+  logContainer.appendChild(div);
+  logContainer.scrollTop = logContainer.scrollHeight;
 }
 
-function updateConnectionStatus() {
+function updateConnectionUI() {
   const statusEl = document.getElementById('connectionStatus');
+  const sendCard = document.getElementById('sendCard');
+  const receiveCard = document.getElementById('receiveCard');
+  
   if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
     statusEl.style.display = 'none';
+    if (isOfferer) {
+      sendCard.style.display = 'block';
+      receiveCard.style.display = 'block';
+    } else {
+      receiveCard.style.display = 'block';
+      sendCard.style.display = 'block';
+    }
   } else if (isOfferer || waitingAsAnswerer) {
     statusEl.style.display = 'block';
   }
 }
+
+// ---------- Drag and Drop ----------
+function setupDragAndDrop() {
+  const dragZone = document.getElementById('dragZone');
+  
+  ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+    dragZone.addEventListener(eventName, preventDefaults, false);
+    document.body.addEventListener(eventName, preventDefaults, false);
+  });
+  
+  ['dragenter', 'dragover'].forEach(eventName => {
+    dragZone.addEventListener(eventName, highlight, false);
+  });
+  
+  ['dragleave', 'drop'].forEach(eventName => {
+    dragZone.addEventListener(eventName, unhighlight, false);
+  });
+  
+  dragZone.addEventListener('drop', handleDrop, false);
+  
+  function preventDefaults(e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  
+  function highlight(e) {
+    dragZone.classList.add('dragover');
+  }
+  
+  function unhighlight(e) {
+    dragZone.classList.remove('dragover');
+  }
+  
+  function handleDrop(e) {
+    const dt = e.dataTransfer;
+    const files = dt.files;
+    handleFiles(files);
+  }
+}
+
+function handleFiles(files) {
+  const fileInput = document.getElementById('fileInput');
+  fileInput.files = files;
+  
+  const sendBtn = document.getElementById('sendBtn');
+  sendBtn.style.display = files.length > 0 ? 'block' : 'none';
+  
+  log(`Selected ${files.length} file(s) for transfer`);
+}
+
+// ---------- File input change handler ----------
+document.addEventListener('DOMContentLoaded', function() {
+  const fileInput = document.getElementById('fileInput');
+  fileInput.addEventListener('change', function(e) {
+    handleFiles(e.target.files);
+  });
+});
 
 // ---------- Check Web Crypto API ----------
 function checkCryptoSupport() {
   const statusEl = document.getElementById('cryptoStatus');
   if (!window.crypto || !window.crypto.subtle) {
     statusEl.className = 'status error';
-    statusEl.textContent = '❌ Web Crypto API not available. Use HTTPS or localhost.';
+    statusEl.innerHTML = '<span>❌</span> Web Crypto API not available. Use HTTPS or localhost.';
     return false;
   }
   statusEl.className = 'status success';
-  statusEl.textContent = '✅ Web Crypto API available. Ready for secure transfers.';
+  statusEl.innerHTML = '<span>✅</span> Web Crypto API available. Ready for secure transfers.';
   return true;
 }
 
-// ---------- Signaling ----------
+// ---------- WebRTC Setup (same as original but with UI updates) ----------
 let ws;
 let roomId = '';
 
@@ -104,7 +478,6 @@ function sendSignal(payload) {
   }
 }
 
-// ---------- WebRTC Setup ----------
 const pc = new RTCPeerConnection({
   iceServers: [
     { urls: ['stun:stun.l.google.com:19302'] },
@@ -112,11 +485,10 @@ const pc = new RTCPeerConnection({
   ]
 });
 
-let dc; // DataChannel
+let dc;
 let isOfferer = false;
 let waitingAsAnswerer = false;
 
-// ICE candidate handling
 pc.onicecandidate = (e) => {
   if (e.candidate) {
     log('🧊 Sending ICE candidate');
@@ -124,10 +496,9 @@ pc.onicecandidate = (e) => {
   }
 };
 
-// Connection state monitoring
 pc.oniceconnectionstatechange = () => {
   log('🧊 ICE: ' + pc.iceConnectionState);
-  updateConnectionStatus();
+  updateConnectionUI();
   
   if (pc.iceConnectionState === 'connected') {
     log('🎉 P2P connection established!');
@@ -136,30 +507,20 @@ pc.oniceconnectionstatechange = () => {
   }
 };
 
-pc.onconnectionstatechange = () => {
-  log('🔗 PC: ' + pc.connectionState);
-};
-
-pc.onsignalingstatechange = () => {
-  log('📡 Signaling: ' + pc.signalingState);
-};
-
-// DataChannel received (answerer side)
 pc.ondatachannel = (evt) => {
-  if (isOfferer) return; // Offerer creates its own channel
-  log('📨 DataChannel received from offerer');
+  if (isOfferer) return;
+  log('📨 DataChannel received from sender');
   dc = evt.channel;
   wireDataChannel();
 };
 
-// ---------- DataChannel Setup ----------
 function wireDataChannel() {
   dc.binaryType = 'arraybuffer';
   
   dc.onopen = () => {
-    log('✅ DataChannel OPEN - Ready to send files!');
+    log('✅ DataChannel OPEN - Ready to transfer files!');
     document.getElementById('sendBtn').disabled = false;
-    document.getElementById('connectionStatus').style.display = 'none';
+    updateConnectionUI();
   };
   
   dc.onclose = () => {
@@ -174,109 +535,162 @@ function wireDataChannel() {
   dc.onmessage = onDataMessage;
 }
 
-// ---------- File Transfer Logic ----------
+// ---------- Enhanced File Transfer Logic ----------
 let incomingMeta = null;
 let incomingChunks = [];
+let receivedFiles = [];
 
 function onDataMessage(e) {
   if (typeof e.data === 'string') {
     try {
       const msg = JSON.parse(e.data);
       if (msg.type === 'header') {
-        incomingMeta = { name: msg.name, size: msg.size, received: 0 };
+        incomingMeta = { 
+          name: msg.name, 
+          size: msg.size, 
+          received: 0,
+          startTime: Date.now()
+        };
         incomingChunks = [];
-        log(`📁 Receiving: ${msg.name} (${msg.size} bytes)`);
+        log(`📁 Receiving: ${msg.name} (${formatFileSize(msg.size)})`);
+        updateReceiveProgress();
         return;
       }
       if (msg.type === 'eof') {
-        log('📥 File transfer complete. Assembling...');
+        log('📥 File transfer complete. Processing...');
         assembleAndSave();
         return;
       }
     } catch (err) {
-      log('📝 Received text message: ' + e.data);
+      log('📝 Received message: ' + e.data);
     }
   }
   
-  // Binary chunk
   if (e.data instanceof ArrayBuffer) {
     incomingChunks.push(e.data);
     if (incomingMeta) {
       incomingMeta.received += e.data.byteLength;
-      const percent = ((incomingMeta.received / incomingMeta.size) * 100).toFixed(1);
-      log(`📦 Progress: ${percent}% (${incomingMeta.received}/${incomingMeta.size})`);
+      updateReceiveProgress();
     }
   }
 }
 
-function assembleAndSave() {
-  if (!incomingChunks.length) {
-    log('❌ No data to save');
-    return;
-  }
+function updateReceiveProgress() {
+  if (!incomingMeta) return;
   
-  const blob = new Blob(incomingChunks, { type: 'application/octet-stream' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = incomingMeta?.name || 'received-file.bin';
-  a.click();
-  URL.revokeObjectURL(url);
+  const progressDiv = document.getElementById('receiveProgress');
+  const percent = ((incomingMeta.received / incomingMeta.size) * 100).toFixed(1);
+  const speed = calculateSpeed(incomingMeta.received, Date.now() - incomingMeta.startTime);
   
-  document.getElementById('saveBtn').disabled = false;
-  log('💾 File saved successfully!');
-  
-  // Reset for next file
-  incomingMeta = null;
-  incomingChunks = [];
+  progressDiv.innerHTML = `
+    <div class="file-info">
+      <div>
+        <strong>📥 ${incomingMeta.name}</strong><br>
+        <small>${formatFileSize(incomingMeta.received)} / ${formatFileSize(incomingMeta.size)} • ${speed}</small>
+      </div>
+      <div>${percent}%</div>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill" style="width: ${percent}%"></div>
+    </div>
+  `;
 }
 
-// ---------- WebRTC Offerer Flow ----------
+function assembleAndSave() {
+  if (!incomingChunks.length) return;
+  
+  const blob = new Blob(incomingChunks, { type: 'application/octet-stream' });
+  const file = {
+    name: incomingMeta?.name || 'received-file.bin',
+    size: blob.size,
+    blob: blob,
+    url: URL.createObjectURL(blob)
+  };
+  
+  receivedFiles.push(file);
+  displayReceivedFiles();
+  
+  log(`💾 File received: ${file.name}`);
+  incomingMeta = null;
+  incomingChunks = [];
+  document.getElementById('receiveProgress').innerHTML = '';
+}
+
+function displayReceivedFiles() {
+  const container = document.getElementById('receivedFiles');
+  container.innerHTML = '';
+  
+  receivedFiles.forEach((file, index) => {
+    const fileDiv = document.createElement('div');
+    fileDiv.className = 'file-info';
+    fileDiv.innerHTML = `
+      <div>
+        <strong>📄 ${file.name}</strong><br>
+        <small>${formatFileSize(file.size)}</small>
+      </div>
+      <button class="btn btn-primary" onclick="downloadFile(${index})">
+        <span>💾</span> Download
+      </button>
+    `;
+    container.appendChild(fileDiv);
+  });
+}
+
+function downloadFile(index) {
+  const file = receivedFiles[index];
+  const a = document.createElement('a');
+  a.href = file.url;
+  a.download = file.name;
+  a.click();
+}
+
+// ---------- Utility Functions ----------
+function formatFileSize(bytes) {
+  if (bytes === 0) return '0 Bytes';
+  const k = 1024;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+function calculateSpeed(bytes, milliseconds) {
+  const seconds = milliseconds / 1000;
+  const bytesPerSecond = bytes / seconds;
+  return formatFileSize(bytesPerSecond) + '/s';
+}
+
+// ---------- WebRTC flows (simplified from original) ----------
 async function startAsOfferer() {
   try {
     isOfferer = true;
-    document.getElementById('roleStatus').textContent = '📤 Acting as Offerer - waiting for Answerer...';
-    updateConnectionStatus();
+    document.getElementById('roleStatus').innerHTML = '<div class="status info"><div class="connection-indicator connecting"></div>Acting as Sender - waiting for Receiver...</div>';
+    updateConnectionUI();
     
-    log('🚀 Creating DataChannel...');
-    
-    // Create DataChannel
-    dc = pc.createDataChannel('fileChannel', {
-      ordered: true
-    });
+    dc = pc.createDataChannel('fileChannel', { ordered: true });
     wireDataChannel();
     
-    // Create and send offer
-    log('📤 Creating offer...');
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    
     sendSignal({ kind: 'sdp', sdp: pc.localDescription });
-    log('📤 Offer sent, waiting for answer...');
     
+    log('🚀 Sender ready, waiting for receiver...');
   } catch (error) {
-    log('❌ Offerer error: ' + error.message);
+    log('❌ Sender error: ' + error.message);
   }
 }
 
-// ---------- WebRTC Answerer Flow ----------
 async function handleRemoteOffer(offer) {
   try {
-    log('📥 Processing offer...');
     await pc.setRemoteDescription(offer);
-    
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    
     sendSignal({ kind: 'sdp', sdp: pc.localDescription });
-    log('📤 Answer sent');
-    
+    log('📤 Answer sent to sender');
   } catch (error) {
-    log('❌ Answer error: ' + error.message);
+    log('❌ Receiver error: ' + error.message);
   }
 }
 
-// ---------- Signaling Message Handler ----------
 function handleSignalMessage(msg) {
   const { payload } = msg;
   if (!payload) return;
@@ -284,38 +698,59 @@ function handleSignalMessage(msg) {
   if (payload.kind === 'sdp') {
     const sdp = payload.sdp;
     if (sdp.type === 'offer' && !isOfferer && waitingAsAnswerer) {
-      log('📥 Offer received! Processing...');
+      log('📥 Offer received from sender!');
       handleRemoteOffer(sdp);
     } else if (sdp.type === 'answer' && isOfferer) {
-      log('📥 Answer received, setting remote description...');
+      log('📥 Answer received from receiver');
       pc.setRemoteDescription(sdp);
     }
   } else if (payload.kind === 'ice') {
-    log('🧊 Adding ICE candidate');
     pc.addIceCandidate(payload.candidate).catch(err => 
       log('❌ ICE error: ' + err.message)
     );
   }
 }
 
-// ---------- File Sending ----------
+// ---------- Enhanced File Sending ----------
 function sendFile() {
   if (!dc || dc.readyState !== 'open') {
-    log('❌ DataChannel not ready');
+    log('❌ Connection not ready');
     return;
   }
   
   const fileInput = document.getElementById('fileInput');
-  const file = fileInput.files[0];
-  if (!file) {
-    log('❌ Please select a file first');
+  const files = Array.from(fileInput.files);
+  
+  if (!files.length) {
+    log('❌ Please select files first');
     return;
   }
 
-  const CHUNK_SIZE = 64 * 1024; // 64KB chunks
-  let offset = 0;
+  // Send files sequentially
+  let currentFileIndex = 0;
+  
+  function sendNextFile() {
+    if (currentFileIndex >= files.length) {
+      log('✅ All files sent successfully!');
+      return;
+    }
+    
+    const file = files[currentFileIndex];
+    sendSingleFile(file, () => {
+      currentFileIndex++;
+      sendNextFile();
+    });
+  }
+  
+  sendNextFile();
+}
 
-  log(`📤 Sending "${file.name}" (${file.size} bytes)`);
+function sendSingleFile(file, onComplete) {
+  const CHUNK_SIZE = 64 * 1024;
+  let offset = 0;
+  const startTime = Date.now();
+
+  log(`📤 Sending "${file.name}" (${formatFileSize(file.size)})`);
   
   // Send file header
   dc.send(JSON.stringify({ 
@@ -329,13 +764,13 @@ function sendFile() {
   reader.onload = (e) => {
     const chunk = e.target.result;
     
-    // Check buffer before sending
     const sendChunk = () => {
-      if (dc.bufferedAmount > 4 * 1024 * 1024) { // 4MB buffer limit
+      if (dc.bufferedAmount > 4 * 1024 * 1024) {
         dc.onbufferedamountlow = () => {
           dc.onbufferedamountlow = null;
           dc.send(chunk);
           offset += chunk.byteLength;
+          updateSendProgress(file, offset, startTime);
           continueReading();
         };
         return;
@@ -343,6 +778,7 @@ function sendFile() {
       
       dc.send(chunk);
       offset += chunk.byteLength;
+      updateSendProgress(file, offset, startTime);
       continueReading();
     };
     
@@ -350,16 +786,34 @@ function sendFile() {
   };
 
   function continueReading() {
-    const percent = ((offset / file.size) * 100).toFixed(1);
-    log(`📤 Sent: ${percent}% (${offset}/${file.size})`);
-    
     if (offset < file.size) {
       const nextChunk = file.slice(offset, offset + CHUNK_SIZE);
       reader.readAsArrayBuffer(nextChunk);
     } else {
       dc.send(JSON.stringify({ type: 'eof' }));
-      log('✅ File sent successfully!');
+      log(`✅ "${file.name}" sent successfully!`);
+      document.getElementById('sendProgress').innerHTML = '';
+      onComplete();
     }
+  }
+
+  function updateSendProgress(file, sent, startTime) {
+    const percent = ((sent / file.size) * 100).toFixed(1);
+    const speed = calculateSpeed(sent, Date.now() - startTime);
+    
+    const progressDiv = document.getElementById('sendProgress');
+    progressDiv.innerHTML = `
+      <div class="file-info">
+        <div>
+          <strong>📤 ${file.name}</strong><br>
+          <small>${formatFileSize(sent)} / ${formatFileSize(file.size)} • ${speed}</small>
+        </div>
+        <div>${percent}%</div>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" style="width: ${percent}%"></div>
+      </div>
+    `;
   }
 
   // Start reading first chunk
@@ -367,7 +821,7 @@ function sendFile() {
   reader.readAsArrayBuffer(firstChunk);
 }
 
-// ---------- UI Event Handlers ----------
+// ---------- Event Handlers ----------
 document.getElementById('joinBtn').onclick = () => {
   roomId = (document.getElementById('room').value || '').trim();
   if (!roomId) {
@@ -378,12 +832,12 @@ document.getElementById('joinBtn').onclick = () => {
   const wsHost = window.location.hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost';
   const wsUrl = `ws://${wsHost}:3008`;
   
-  log(`📡 Connecting to ${wsUrl}...`);
+  log(`📡 Connecting to signaling server...`);
   ws = new WebSocket(wsUrl);
 
   ws.onopen = () => {
     ws.send(JSON.stringify({ type: 'join', room: roomId }));
-    document.getElementById('roomStatus').textContent = 'Connected ✅';
+    document.getElementById('roomStatus').innerHTML = '<div class="status success"><div class="connection-indicator connected"></div>Connected to room: ' + roomId + '</div>';
     document.getElementById('startOfferBtn').disabled = false;
     document.getElementById('waitAnswerBtn').disabled = false;
     log('✅ Joined room: ' + roomId);
@@ -392,7 +846,7 @@ document.getElementById('joinBtn').onclick = () => {
   ws.onerror = (error) => {
     log('❌ WebSocket connection failed');
     log('💡 Make sure server is running: node server.js');
-    document.getElementById('roomStatus').textContent = 'Failed ❌';
+    document.getElementById('roomStatus').innerHTML = '<div class="status error"><div class="connection-indicator disconnected"></div>Connection failed</div>';
   };
 
   ws.onmessage = (evt) => {
@@ -414,12 +868,12 @@ document.getElementById('joinBtn').onclick = () => {
 
   ws.onclose = () => {
     log('📡 WebSocket disconnected');
-    document.getElementById('roomStatus').textContent = 'Disconnected';
+    document.getElementById('roomStatus').innerHTML = '<div class="status warning"><div class="connection-indicator disconnected"></div>Disconnected</div>';
   };
 };
 
 document.getElementById('startOfferBtn').onclick = () => {
-  log('🚀 Starting as offerer...');
+  log('🚀 Starting as sender...');
   document.getElementById('startOfferBtn').disabled = true;
   document.getElementById('waitAnswerBtn').disabled = true;
   startAsOfferer();
@@ -428,18 +882,14 @@ document.getElementById('startOfferBtn').onclick = () => {
 document.getElementById('waitAnswerBtn').onclick = () => {
   isOfferer = false;
   waitingAsAnswerer = true;
-  document.getElementById('roleStatus').textContent = '📥 Waiting as Answerer for incoming offer...';
+  document.getElementById('roleStatus').innerHTML = '<div class="status info"><div class="connection-indicator connecting"></div>Waiting as Receiver for incoming connection...</div>';
   document.getElementById('startOfferBtn').disabled = true;
   document.getElementById('waitAnswerBtn').disabled = true;
-  updateConnectionStatus();
-  log('⏳ Waiting as answerer for incoming offer...');
+  updateConnectionUI();
+  log('⏳ Waiting as receiver for incoming connection...');
 };
 
 document.getElementById('sendBtn').onclick = sendFile;
-
-document.getElementById('saveBtn').onclick = () => {
-  assembleAndSave();
-};
 
 // ---------- Initialize ----------
 window.onload = () => {
@@ -447,10 +897,11 @@ window.onload = () => {
   if (!cryptoAvailable) {
     log('❌ Application requires Web Crypto API support');
   } else {
-    log('🚀 P2P File Transfer ready!');
-    log('💡 Remember: You need TWO tabs/windows to test this!');
+    log('🚀 Enhanced P2P File Transfer ready!');
+    log('💡 Open in two tabs/windows to start transferring files');
   }
+  
+  setupDragAndDrop();
 };
 </script>
-</body>
 </html>
